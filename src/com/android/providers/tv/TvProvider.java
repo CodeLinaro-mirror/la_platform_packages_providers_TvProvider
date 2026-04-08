@@ -21,8 +21,8 @@ import static android.media.tv.flags.Flags.kidsModeTvdbSharing;
 
 import android.annotation.NonNull;
 import android.annotation.SuppressLint;
-import android.app.AlarmManager;
-import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
 import android.content.AttributionSource;
 import android.content.ContentProvider;
 import android.content.ContentProviderOperation;
@@ -30,6 +30,7 @@ import android.content.ContentProviderResult;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.ContextParams;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.OperationApplicationException;
 import android.content.SharedPreferences;
@@ -90,6 +91,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 import libcore.io.IoUtils;
 
@@ -153,6 +155,8 @@ public class TvProvider extends ContentProvider {
     private static final int MATCH_PREVIEW_PROGRAM_ID = 12;
     private static final int MATCH_WATCH_NEXT_PROGRAM = 13;
     private static final int MATCH_WATCH_NEXT_PROGRAM_ID = 14;
+
+    private static final int CLEANUP_JOB_ID = 1001;
 
     private static final int MAX_LOGO_IMAGE_SIZE = 256;
 
@@ -1293,14 +1297,19 @@ public class TvProvider extends ContentProvider {
 
     @VisibleForTesting
     void scheduleEpgDataCleanup() {
-        Intent intent = new Intent(EpgDataCleanupService.ACTION_CLEAN_UP_EPG_DATA);
-        intent.setClass(getContext(), EpgDataCleanupService.class);
-        PendingIntent pendingIntent = PendingIntent.getService(getContext(), 0, intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        AlarmManager alarmManager =
-                (AlarmManager) getContext().getSystemService(Context.ALARM_SERVICE);
-        alarmManager.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis(),
-                AlarmManager.INTERVAL_HALF_DAY, pendingIntent);
+        Context context = getContext();
+        JobScheduler jobScheduler =
+                (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        if (jobScheduler == null) {
+            Log.e(TAG, "JobScheduler is null!");
+            return;
+        }
+
+        ComponentName serviceName = new ComponentName(context, EpgDataCleanupService.class);
+        JobInfo.Builder builder = new JobInfo.Builder(CLEANUP_JOB_ID, serviceName)
+                .setPeriodic(TimeUnit.HOURS.toMillis(12)) // Run twice a day
+                .setPersisted(true);                    // Keep job after reboot
+        int res = jobScheduler.schedule(builder.build());
     }
 
     private void buildGenreMap() {

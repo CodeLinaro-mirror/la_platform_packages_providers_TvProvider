@@ -78,7 +78,11 @@
             android:exported="true"
             android:syncable="true">
         </provider>
-        <service android:name="EpgDataCleanupService" />
+
+        <service
+            android:name="EpgDataCleanupService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true" />
 
         <!-- Handles database upgrades after OTAs -->
         <receiver android:name="TvProviderUpgradeReceiver"

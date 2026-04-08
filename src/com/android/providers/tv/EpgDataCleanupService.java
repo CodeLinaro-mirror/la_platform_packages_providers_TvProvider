@@ -16,8 +16,8 @@
 
 package com.android.providers.tv;
 
-import android.app.IntentService;
-import android.content.Intent;
+import android.app.job.JobParameters;
+import android.app.job.JobService;
 import android.database.Cursor;
 import android.media.tv.TvContract.Programs;
 import android.media.tv.TvContract.WatchedPrograms;
@@ -31,45 +31,59 @@ import java.util.concurrent.TimeUnit;
 /**
  * A service that cleans up EPG data.
  */
-public class EpgDataCleanupService extends IntentService {
+public class EpgDataCleanupService extends JobService {
     private static final boolean DEBUG = true;
     private static final String TAG = "EpgDataCleanupService";
 
-    static final String ACTION_CLEAN_UP_EPG_DATA =
-            "com.android.providers.tv.intent.CLEAN_UP_EPG_DATA";
 
-    public EpgDataCleanupService() {
-        super("EpgDataCleanupService");
+    @Override
+    public boolean onStartJob(JobParameters params) {
+        if (DEBUG) {
+            Log.d(TAG, "onStartJob");
+        }
+        // JobScheduler runs on the main thread.
+        // Offload the cleanup logic to a background thread.
+        new Thread(() -> {
+            try {
+                if (DEBUG) {
+                    Log.d(TAG, "EPG Cleanup start.");
+                }
+                long nowMillis = System.currentTimeMillis();
+
+                int maxProgramAgeInDays =
+                        getResources().getInteger(R.integer.max_program_age_in_days);
+                if (maxProgramAgeInDays > 0) {
+                    clearOldPrograms(nowMillis - TimeUnit.DAYS.toMillis(maxProgramAgeInDays));
+                }
+
+                int maxWatchedProgramAgeInDays =
+                        getResources().getInteger(R.integer.max_watched_program_age_in_days);
+                if (maxWatchedProgramAgeInDays > 0) {
+                    clearOldWatchHistory(
+                            nowMillis - TimeUnit.DAYS.toMillis(maxWatchedProgramAgeInDays));
+                }
+
+                int maxWatchedProgramEntryCount =
+                        getResources().getInteger(R.integer.max_watched_program_entry_count);
+                if (maxWatchedProgramEntryCount > 0) {
+                    clearOverflowWatchHistory(maxWatchedProgramEntryCount);
+                }
+                jobFinished(params, false); // false = do not reschedule
+                if (DEBUG) {
+                    Log.d(TAG, "EPG Cleanup complete.");
+                }
+            } catch (Exception e) {
+                Log.e(TAG, "Cleanup failed", e);
+                jobFinished(params, true);  // true = reschedule on failure
+            }
+        }).start();
+
+        return true; // true = the job is still running in the background
     }
 
     @Override
-    protected void onHandleIntent(Intent intent) {
-        if (DEBUG) {
-            Log.d(TAG, "Received intent: " + intent);
-        }
-        final String action = intent.getAction();
-        if (!ACTION_CLEAN_UP_EPG_DATA.equals(action)) {
-            return;
-        }
-
-        long nowMillis = System.currentTimeMillis();
-
-        int maxProgramAgeInDays = getResources().getInteger(R.integer.max_program_age_in_days);
-        if (maxProgramAgeInDays > 0) {
-            clearOldPrograms(nowMillis - TimeUnit.DAYS.toMillis(maxProgramAgeInDays));
-        }
-
-        int maxWatchedProgramAgeInDays =
-                getResources().getInteger(R.integer.max_watched_program_age_in_days);
-        if (maxWatchedProgramAgeInDays > 0) {
-            clearOldWatchHistory(nowMillis - TimeUnit.DAYS.toMillis(maxWatchedProgramAgeInDays));
-        }
-
-        int maxWatchedProgramEntryCount =
-                getResources().getInteger(R.integer.max_watched_program_entry_count);
-        if (maxWatchedProgramEntryCount > 0) {
-            clearOverflowWatchHistory(maxWatchedProgramEntryCount);
-        }
+    public boolean onStopJob(JobParameters params) {
+        return true; // true = retry if the job was interrupted
     }
 
     /**
@@ -77,6 +91,9 @@ public class EpgDataCleanupService extends IntentService {
      */
     @VisibleForTesting
     void clearOldPrograms(long maxEndTimeMillis) {
+        if (DEBUG) {
+            Log.d(TAG, "clearOldPrograms");
+        }
         int deleteCount = getContentResolver().delete(
                 Programs.CONTENT_URI,
                 Programs.COLUMN_END_TIME_UTC_MILLIS + "<?",

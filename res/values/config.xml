@@ -15,7 +15,7 @@
 -->
 <resources>
     <!-- Maximum age of program in days. 0 means forever. -->
-    <integer name="max_program_age_in_days">14</integer>
+    <integer name="max_program_age_in_days">7</integer>
 
     <!-- Maximum age of watch history in days. 0 means forever. -->
     <integer name="max_watched_program_age_in_days">90</integer>
