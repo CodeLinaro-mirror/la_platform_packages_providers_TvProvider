@@ -281,6 +281,18 @@ public class TvExtensionProviderTest {
             InteractiveSettings.ENABLE, null, null);
         assertUpdateAndQuery(InteractiveSettings.CONTENT_URI,
             InteractiveSettings.COLUMN_OPAPP_LAUNCH_PARAMS, "test", null, null);
+        assertUpdateAndQuery(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_AEAS_FILTER_AUDIENCE,
+            InteractiveSettings.AEAS_FILTER_AUDIENCE_RESTRICTED, null, null);
+        assertUpdateAndQuery(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_AEAS_FILTER_PRIORITY,
+            InteractiveSettings.AEAS_FILTER_PRIORITY_HIGH, null, null);
+        assertUpdateAndQuery(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_IS_ATSC_3_0_SUPPORTED, 1, null, null);
+        assertUpdateAndQuery(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_IS_AEAS_AUDIO_ENABLED, 1, null, null);
+        assertUpdateAndQuery(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_SIGNED_SIGNAL_CHECK_ENABLED, 1, null, null);
     }
 
     @Test
@@ -301,6 +313,12 @@ public class TvExtensionProviderTest {
             InteractiveSettings.COLUMN_HBBTV_PRIVACY_POLICY_COOKIES_SETTINGS, 0, 2, null, null);
         checkBoundaries(InteractiveSettings.CONTENT_URI,
             InteractiveSettings.COLUMN_HBBTV_PRIVACY_POLICY_DO_NOT_TRACK, 0, 2, null, null);
+        checkBoundaries(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_IS_ATSC_3_0_SUPPORTED, 0, 1, null, null);
+        checkBoundaries(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_IS_AEAS_AUDIO_ENABLED, 0, 1, null, null);
+        checkBoundaries(InteractiveSettings.CONTENT_URI,
+            InteractiveSettings.COLUMN_SIGNED_SIGNAL_CHECK_ENABLED, 0, 1, null, null);
     }
 
     @Test
