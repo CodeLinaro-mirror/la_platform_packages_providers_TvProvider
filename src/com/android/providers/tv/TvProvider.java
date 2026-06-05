@@ -55,11 +55,13 @@ import android.media.tv.TvContract.WatchNextPrograms;
 import android.media.tv.TvContract.WatchedPrograms;
 import android.net.Uri;
 import android.os.AsyncTask;
+import android.os.Binder;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Message;
 import android.os.ParcelFileDescriptor;
 import android.os.ParcelFileDescriptor.AutoCloseInputStream;
+import android.os.Process;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.preference.PreferenceManager;
@@ -1341,6 +1343,21 @@ public class TvProvider extends ContentProvider {
 
     @VisibleForTesting
     String getCallingPackage_() {
+        if (kidsModeTvdbSharing()) {
+            // We only trust the AttributionSource if the caller resides in the same UID.
+            // This mitigates the risk of an AttributionSource spoofing attack where a
+            // malicious app could forge the package name. For cross-UID calls, we fall back
+            // to getCallingPackage() which is strictly verified by the OS.
+            if (UserHandle.isSameApp(Binder.getCallingUid(), Process.myUid())) {
+                AttributionSource source = getCallingAttributionSource();
+                if (source != null) {
+                    String callingPackageName = source.getNextPackageName();
+                    if (callingPackageName != null) {
+                        return callingPackageName;
+                    }
+                }
+            }
+        }
         return getCallingPackage();
     }
 
@@ -2419,7 +2436,7 @@ public class TvProvider extends ContentProvider {
     }
 
     private boolean callerHasPermission(String permission) {
-        String callingPackageName = getCallingAttributionSource().getNextPackageName();
+        String callingPackageName = getCallingPackage_();
         // Check self permission if caller package is null
         if (!kidsModeTvdbSharing() || (callingPackageName == null)) {
             return getContext().checkCallingOrSelfPermission(permission)
