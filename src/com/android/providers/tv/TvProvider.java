@@ -92,6 +92,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import libcore.io.IoUtils;
 
@@ -162,6 +163,7 @@ public class TvProvider extends ContentProvider {
 
     private static final String EMPTY_STRING = "";
 
+    private static final int MAX_UNCONSOLIDATED_PROGRAMS = 500;
     private static final long PROGRAM_DATA_START_WATCH_DELAY_IN_MILLIS = 10 * 1000; // 10 seconds
     private static final long PROGRAM_DATA_END_WATCH_DELAY_IN_MILLIS = 1 * 1000; // 1 second
 
@@ -1229,6 +1231,7 @@ public class TvProvider extends ContentProvider {
     }
 
     private DatabaseHelper mOpenHelper;
+    private final AtomicInteger mUnconsolidatedWatchedProgramsCount = new AtomicInteger(0);
     private AsyncTask<Void, Void, Void> mDeleteUnconsolidatedWatchedProgramsTask;
     private static SharedPreferences sBlockedPackagesSharedPreference;
     private static Map<String, Boolean> sBlockedPackages;
@@ -1734,8 +1737,20 @@ public class TvProvider extends ContentProvider {
             long rowId = db.insert(WATCHED_PROGRAMS_TABLE, null, values);
             if (rowId > 0) {
                 mLogHandler.removeMessages(WatchLogHandler.MSG_TRY_CONSOLIDATE_ALL);
-                mLogHandler.sendEmptyMessageDelayed(WatchLogHandler.MSG_TRY_CONSOLIDATE_ALL,
-                        PROGRAM_DATA_START_WATCH_DELAY_IN_MILLIS);
+                // If the user rapidly switches channels for a prolonged period,
+                // the delayed message is constantly removed and the
+                // unconsolidated logs grow infinitely, leading to memory
+                // exhaustion or CursorWindowAllocationException during query.
+                // Here we enforce a threshold-based flush to prevent unbounded
+                // row accumulation while still allowing debouncing for normal
+                // usage.
+                if (mUnconsolidatedWatchedProgramsCount.incrementAndGet()
+                        >= MAX_UNCONSOLIDATED_PROGRAMS) {
+                    mLogHandler.sendEmptyMessage(WatchLogHandler.MSG_TRY_CONSOLIDATE_ALL);
+                } else {
+                    mLogHandler.sendEmptyMessageDelayed(WatchLogHandler.MSG_TRY_CONSOLIDATE_ALL,
+                            PROGRAM_DATA_START_WATCH_DELAY_IN_MILLIS);
+                }
                 return TvContract.buildWatchedProgramUri(rowId);
             }
             Log.w(TAG, "Failed to insert row for " + values + ". Channel does not exist.");
@@ -2867,6 +2882,7 @@ public class TvProvider extends ContentProvider {
         // Also, this method automatically schedules the next consolidation if there still remains
         // an unconsolidated entry.
         private void onTryConsolidateAll() {
+            mUnconsolidatedWatchedProgramsCount.set(0);
             if (DEBUG) {
                 Log.d(TAG, "onTryConsolidateAll()");
             }
